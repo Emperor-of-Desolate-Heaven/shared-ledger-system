@@ -1,0 +1,84 @@
+name: Python Project CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      LEDGER_DB_HOST: 127.0.0.1
+      LEDGER_DB_PORT: 3306
+      LEDGER_DB_USER: root
+      LEDGER_DB_PASSWORD: root
+      LEDGER_DB_NAME: ledger_db
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pymysql
+
+      - name: Initialize database
+        run: |
+          python - <<'PY'
+          import os
+          import pathlib
+
+          import pymysql
+          from pymysql.constants import CLIENT
+
+          schema = pathlib.Path("code/schema.sql").read_text(encoding="utf-8")
+          conn = pymysql.connect(
+              host=os.environ["LEDGER_DB_HOST"],
+              port=int(os.environ["LEDGER_DB_PORT"]),
+              user=os.environ["LEDGER_DB_USER"],
+              password=os.environ["LEDGER_DB_PASSWORD"],
+              charset="utf8mb4",
+              client_flag=CLIENT.MULTI_STATEMENTS,
+              autocommit=True,
+          )
+          try:
+              with conn.cursor() as cur:
+                  cur.execute(schema)
+                  while cur.nextset():
+                      pass
+          finally:
+              conn.close()
+          PY
+
+      - name: Run all unit and integration tests
+        working-directory: code
+        run: |
+          python -m unittest discover -s tests -t . -v
