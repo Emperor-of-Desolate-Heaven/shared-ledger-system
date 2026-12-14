@@ -23,7 +23,8 @@ class AuthAndLedgerTest(DbTestCase):
         """注册成功、密码哈希存储、登录校验。"""
         user = self.make_user("auth")
         self.assertNotEqual(user.password, DEFAULT_PASSWORD)
-        self.assertEqual(len(user.password), 64)  # SHA-256 十六进制
+        self.assertIn("$", user.password)  # salt$hash
+        self.assertLessEqual(len(user.password), 64)
         logged = auth_service.login(user.username, DEFAULT_PASSWORD)
         self.assertEqual(logged.user_id, user.user_id)
         with self.assertRaisesRegex(ValueError, "用户名或密码错误"):

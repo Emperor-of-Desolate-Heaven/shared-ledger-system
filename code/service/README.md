@@ -9,7 +9,7 @@
 
 | 文件 | 对应组件图模块 | 功能 |
 |---|---|---|
-| `auth_service.py` | 用户与权限（SVC_Auth） | 注册、登录（SHA-256 哈希存库） |
+| `auth_service.py` | 用户与权限（SVC_Auth） | 注册、登录（PBKDF2-SHA256 + 随机盐存库） |
 | `ledger_service.py` | 账本与模板（SVC_Ledger） | 创建账本（必选模板）、查用户账本列表 |
 | `member_service.py` | 成员管理（SVC_Member） | 加入申请/审批、拉人、改角色、超管转让、可见性、退出/踢人 |
 | `record_service.py` | 收支记录（SVC_Record） | 提交（金额/类别/查重/分摊校验）、重新提交、改金额、删除、发起转让 |

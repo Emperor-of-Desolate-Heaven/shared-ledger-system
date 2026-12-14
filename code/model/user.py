@@ -15,5 +15,5 @@ class User:
 
     user_id: Optional[int] = None
     username: str = ""
-    password: str = ""  # SHA-256 哈希，不保存明文
+    password: str = ""  # PBKDF2-SHA256 哈希（salt$hash），不保存明文
     created_at: Optional[datetime] = None

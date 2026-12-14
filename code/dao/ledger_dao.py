@@ -51,6 +51,18 @@ def set_settling(ledger_id: int, settling: bool) -> None:
             )
 
 
+def try_acquire_settling(ledger_id: int) -> int:
+    """条件获取结算锁（REQ-012）：返回 1=成功，0=已有结算进行中。"""
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE ledger SET settling = 1 "
+                "WHERE ledger_id = %s AND settling = 0",
+                (ledger_id,),
+            )
+            return cur.rowcount
+
+
 def is_settling(ledger_id: int) -> bool:
     """查询账本是否处于结算进行中（REQ-012）。"""
     with get_connection() as conn:

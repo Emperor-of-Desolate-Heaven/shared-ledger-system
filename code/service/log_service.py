@@ -53,7 +53,8 @@ def view_logs(ledger_id: int, viewer_id: int) -> list[OperationLog]:
     grant = grant_dao.get_valid(member.membership_id)
     if grant is None:
         raise PermissionError("无有效授权：请先向管理员申请日志查看")
-    grant_dao.mark_used(grant.grant_id)
+    if grant_dao.mark_used(grant.grant_id) == 0:
+        raise PermissionError("无有效授权：请先向管理员申请日志查看")
     return log_dao.list_by_ledger(ledger_id)
 
 

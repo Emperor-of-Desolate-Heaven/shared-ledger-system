@@ -103,14 +103,20 @@ def update_status(grant_id: int, status: GrantStatus) -> None:
             )
 
 
-def mark_used(grant_id: int) -> None:
-    """把授权标记为已使用（一次有效，REQ-015）。"""
+def mark_used(grant_id: int) -> int:
+    """原子占用授权（一次有效，REQ-015）。
+
+    只有仍处于已批准且未使用状态的授权才会被更新；
+    返回 1=占用成功，0=已被其他请求使用或状态已变化。
+    """
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "UPDATE log_access_grant SET used = 1 WHERE grant_id = %s",
-                (grant_id,),
+                "UPDATE log_access_grant SET used = 1 "
+                "WHERE grant_id = %s AND status = %s AND used = 0",
+                (grant_id, GrantStatus.APPROVED.value),
             )
+            return cur.rowcount
 
 
 def list_by_ledger(ledger_id: int) -> list[LogAccessGrant]:

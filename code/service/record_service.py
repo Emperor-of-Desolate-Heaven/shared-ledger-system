@@ -106,15 +106,15 @@ def submit_record(  # pylint: disable=too-many-arguments, too-many-positional-ar
     _check_category(ledger_id, category)
     if split_items:
         _check_split_items(ledger_id, split_items)
-    # 查重（REQ-014）：除金额外其他三项（原因、时间、凭证）相同即疑似重复
-    if record_dao.exists_duplicate(ledger_id, reason, record_time, receipt):
-        raise ValueError("疑似重复提交：原因、时间、凭证均相同的记录已存在")
     record = LedgerRecord(
         ledger_id=ledger_id, submitter_id=submitter_id, category=category,
         reason=reason, amount=parsed, direction=direction,
         record_time=record_time, receipt=receipt, status=RecordStatus.PENDING,
     )
-    record_id = record_dao.add(record)
+    # 查重与插入在同一事务内完成（REQ-014），避免并发重复
+    record_id = record_dao.add_if_not_duplicate(record)
+    if record_id is None:
+        raise ValueError("疑似重复提交：原因、时间、凭证均相同的记录已存在")
     if split_items:
         split_dao.add_batch(record_id, split_items)
     return record_id

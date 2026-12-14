@@ -27,29 +27,65 @@ def _row_to_record(row: dict) -> LedgerRecord:
     )
 
 
+def _insert_record(cur, record: LedgerRecord) -> int:
+    """在给定游标上插入记录，返回记录 ID。"""
+    cur.execute(
+        "INSERT INTO ledger_record "
+        "(ledger_id, submitter_id, transfer_to_user_id, category, "
+        " reason, amount, direction, record_time, receipt, status) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+        (
+            record.ledger_id,
+            record.submitter_id,
+            record.transfer_to,
+            record.category,
+            record.reason,
+            record.amount,
+            record.direction.value,
+            record.record_time,
+            record.receipt,
+            record.status.value,
+        ),
+    )
+    return cur.lastrowid
+
+
 def add(record: LedgerRecord) -> int:
     """新增收支记录，返回记录 ID。"""
     with get_connection() as conn:
         with conn.cursor() as cur:
+            return _insert_record(cur, record)
+
+
+def add_if_not_duplicate(record: LedgerRecord) -> Optional[int]:
+    """原子地查重并插入（REQ-014），重复时返回 None。
+
+    先锁住账本行，使同一账本的提交串行化；再用锁定读检查重复，
+    避免“先查后插”的并发窗口。
+    """
+    with get_connection() as conn:
+        with conn.cursor() as cur:
             cur.execute(
-                "INSERT INTO ledger_record "
-                "(ledger_id, submitter_id, transfer_to_user_id, category, "
-                " reason, amount, direction, record_time, receipt, status) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                "SELECT ledger_id FROM ledger WHERE ledger_id = %s "
+                "FOR UPDATE",
+                (record.ledger_id,),
+            )
+            cur.execute(
+                "SELECT record_id FROM ledger_record "
+                "WHERE ledger_id = %s AND reason = %s AND record_time = %s "
+                "AND IFNULL(receipt, '') = %s AND status <> %s "
+                "LIMIT 1 FOR UPDATE",
                 (
                     record.ledger_id,
-                    record.submitter_id,
-                    record.transfer_to,
-                    record.category,
                     record.reason,
-                    record.amount,
-                    record.direction.value,
                     record.record_time,
                     record.receipt,
-                    record.status.value,
+                    RecordStatus.DELETED.value,
                 ),
             )
-            return cur.lastrowid
+            if cur.fetchone() is not None:
+                return None
+            return _insert_record(cur, record)
 
 
 def get_by_id(record_id: int) -> Optional[LedgerRecord]:
@@ -404,3 +440,17 @@ def count_by_status(ledger_id: int, status: RecordStatus) -> int:
                 (ledger_id, status.value),
             )
             return cur.fetchone()["cnt"]
+
+
+def search_by_category(
+    ledger_id: int, category: str
+) -> list[LedgerRecord]:
+    """按账本和类别查询记录，使用参数化查询防止 SQL 注入。"""
+    sql = (
+        "SELECT * FROM ledger_record "
+        "WHERE ledger_id = %s AND category = %s"
+    )
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(sql, (ledger_id, category))
+            return [_row_to_record(row) for row in cur.fetchall()]

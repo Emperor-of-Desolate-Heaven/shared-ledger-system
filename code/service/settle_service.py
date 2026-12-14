@@ -145,8 +145,9 @@ def settle(
         raise ValueError("家庭账本不结算（REQ-026）")
     settle_time = _cutoff(settle_at or datetime.now())
     period_start = _period_start(ledger_id)
+    if ledger_dao.try_acquire_settling(ledger_id) == 0:
+        raise ValueError(SETTLING_MESSAGE)
     try:
-        ledger_dao.set_settling(ledger_id, True)
         summary = _compute(
             ledger_id, template.template_type, period_start, settle_time
         )
